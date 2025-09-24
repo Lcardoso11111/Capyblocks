@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Capy-Blocks - Um Tetris de Capivara</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            font-family: 'Nunito', sans-serif;
+            /* Fundo de gradiente inspirado em lagoa e grama */
+            background: linear-gradient(to bottom, #87CEEB 0%, #a8e063 100%);
+            overflow: hidden; /* Evita scroll na página inteira */
+        }
+        .font-capy {
+            font-family: 'Nunito', sans-serif;
+        }
+        /* Efeito de "pop" nos botões */
+        button:active, .d-pad div:active {
+            transform: scale(0.95);
+        }
+        canvas {
+            border: 4px solid #7d6e5a;
+            border-radius: 8px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+            background: rgba(255, 255, 255, 0.2);
+        }
+        /* Para evitar seleção de texto e outros comportamentos touch indesejados */
+        .touch-control {
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-tap-highlight-color: transparent; /* Remove o brilho ao tocar */
+        }
+        /* Estilo do Joystick / D-Pad */
+        .d-pad {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            grid-template-rows: 1fr 1fr 1fr;
+            gap: 0.5rem;
+            width: 150px;
+            height: 150px;
+        }
+        .d-pad div {
+            background-color: rgba(255, 255, 255, 0.8);
+            border-radius: 0.5rem;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.1s ease-in-out;
+        }
+        #dpad-up { grid-area: 1 / 2 / 2 / 3; }
+        #dpad-left { grid-area: 2 / 1 / 3 / 2; }
+        #dpad-rotate { grid-area: 2 / 2 / 3 / 3; }
+        #dpad-right { grid-area: 2 / 3 / 3 / 4; }
+        #dpad-down { grid-area: 3 / 2 / 4 / 3; }
+    </style>
+</head>
+<body class="flex items-center justify-center min-h-screen p-2 md:p-4">
+
+    <div class="w-full max-w-5xl mx-auto font-capy text-[#5c4e3c]">
+
+        <header class="text-center mb-4">
+            <h1 class="text-4xl md:text-5xl font-bold text-white" style="text-shadow: 2px 2px 4px rgba(0,0,0,0.2);">Capy-Blocks</h1>
+            <p class="text-lg text-white/90">O Tetris mais tranquilo do mundo!</p>
+        </header>
+
+        <div class="flex flex-col md:flex-row justify-center items-center md:items-start gap-4">
+
+            <!-- Painel de Informações e Controles (Esquerda) -->
+            <div class="order-2 md:order-1 bg-white/60 backdrop-blur-sm p-4 rounded-lg shadow-lg w-full max-w-xs md:max-w-none md:w-48 text-center flex md:flex-col justify-around items-center">
+                <div>
+                    <h2 class="text-xl font-bold">PONTOS</h2>
+                    <p id="score" class="text-3xl font-bold">0</p>
+                </div>
+                <div class="mt-0 md:mt-4">
+                    <h2 class="text-xl font-bold">LINHAS</h2>
+                    <p id="lines" class="text-3xl font-bold">0</p>
+                </div>
+                <div class="mt-0 md:mt-4">
+                    <h2 class="text-xl font-bold">NÍVEL</h2>
+                    <p id="level" class="text-3xl font-bold">1</p>
+                </div>
+                 <div class="mt-4">
+                     <button id="pause-button" class="bg-[#3498db] hover:bg-[#2980b9] text-white font-bold py-2 px-6 rounded-lg transition-colors duration-300">
+                        Pausar
+                    </button>
+                </div>
+            </div>
+
+            <!-- Área do Jogo (Centro) -->
+            <div id="game-container" class="order-1 md:order-2 relative">
+                <canvas id="tetris" width="240" height="480"></canvas>
+                <!-- Telas de Overlay -->
+                <div id="game-overlay" class="absolute inset-0 bg-black/50 text-white flex-col items-center justify-center rounded-lg text-center p-4 hidden">
+                    <h2 id="overlay-title" class="text-4xl font-bold mb-2"></h2>
+                    <p id="overlay-text" class="text-xl mb-4"></p>
+                    <button id="overlay-button" class="bg-[#e67e22] hover:bg-[#d35400] text-white font-bold py-2 px-6 rounded-lg transition-colors duration-300">
+                    </button>
+                </div>
+                <div id="start-screen" class="absolute inset-0 bg-white/70 backdrop-blur-sm flex flex-col items-center justify-center rounded-lg text-center p-4">
+                    <h2 class="text-4xl font-bold mb-4">Como Jogar</h2>
+                    <div class="text-left mb-6 space-y-2">
+                        <p><strong>Teclado:</strong></p>
+                        <p>⬅️➡️: Mover para os lados</p>
+                        <p>⬆️: Girar a peça</p>
+                        <p>⬇️: Acelerar a queda</p>
+                        <p><strong>Espaço:</strong> Cair instantaneamente</p>
+                        <p><strong>P:</strong> Pausar o jogo</p>
+                    </div>
+                    <button id="start-button" class="bg-[#2ecc71] hover:bg-[#27ae60] text-white font-bold py-3 px-8 rounded-lg transition-colors duration-300 text-2xl animate-pulse">
+                        Começar
+                    </button>
+                </div>
+            </div>
+
+            <!-- Próxima Peça e Joystick (Direita) -->
+            <div class="order-3 md:order-3 w-full max-w-xs md:max-w-none md:w-48 flex flex-col items-center">
+                <div class="bg-white/60 backdrop-blur-sm p-4 rounded-lg shadow-lg w-full text-center mb-4">
+                    <h2 class="text-xl font-bold mb-2">PRÓXIMA</h2>
+                    <canvas id="next" width="96" height="96"></canvas>
+                </div>
+                <!-- Joystick para Mobile -->
+                <div class="md:hidden d-pad touch-control">
+                    <div id="dpad-up" class="touch-control">
+                        <svg class="w-8 h-8 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 10l7-7m0 0l7 7m-7-7v18"></path></svg>
+                    </div>
+                    <div id="dpad-left" class="touch-control">
+                        <svg class="w-8 h-8 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
+                    </div>
+                    <div id="dpad-rotate" class="touch-control">
+                        <svg class="w-8 h-8 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h5M20 20v-5h-5M4 4l16 16"></path></svg>
+                    </div>
+                    <div id="dpad-right" class="touch-control">
+                        <svg class="w-8 h-8 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path></svg>
+                    </div>
+                    <div id="dpad-down" class="touch-control">
+                        <svg class="w-8 h-8 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 14l-7 7m0 0l-7-7m7 7V3"></path></svg>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+<script>
+    const canvas = document.getElementById('tetris');
+    const context = canvas.getContext('2d');
+    const nextCanvas = document.getElementById('next');
+    const nextContext = nextCanvas.getContext('2d');
+
+    const COLS = 10;
+    const ROWS = 20;
+    const BLOCK_SIZE = 24;
+
+    context.canvas.width = COLS * BLOCK_SIZE;
+    context.canvas.height = ROWS * BLOCK_SIZE;
+
+    const scoreElement = document.getElementById('score');
+    const linesElement = document.getElementById('lines');
+    const levelElement = document.getElementById('level');
+    
+    const startScreen = document.getElementById('start-screen');
+    const startButton = document.getElementById('start-button');
+    const pauseButton = document.getElementById('pause-button');
+    
+    const gameOverlay = document.getElementById('game-overlay');
+    const overlayTitle = document.getElementById('overlay-title');
+    const overlayText = document.getElementById('overlay-text');
+    const overlayButton = document.getElementById('overlay-button');
+    
+    const dpadUp = document.getElementById('dpad-up');
+    const dpadDown = document.getElementById('dpad-down');
+    const dpadLeft = document.getElementById('dpad-left');
+    const dpadRight = document.getElementById('dpad-right');
+    const dpadRotate = document.getElementById('dpad-rotate');
+
+    const COLORS = [ null, '#d35400', '#f1c40f', '#2ecc71', '#3498db', '#9b59b6', '#e74c3c', '#7d6e5a'];
+    const SHAPES = [ [], [[0,0,0,0], [1,1,1,1], [0,0,0,0], [0,0,0,0]], [[2,0,0], [2,2,2], [0,0,0]], [[0,0,3], [3,3,3], [0,0,0]], [[4,4], [4,4]], [[0,5,5], [5,5,0], [0,0,0]], [[0,6,0], [6,6,6], [0,0,0]], [[7,7,0], [0,7,7], [0,0,0]] ];
+
+    let grid;
+    let player;
+    let score;
+    let lines;
+    let level;
+    let gameOver = true; // FIX: Initialize to true to prevent actions before game starts
+    let isPaused;
+    let requestId;
+    let time = { start: 0, elapsed: 0, rate: 1000 };
+
+    // --- FUNÇÕES DE DESENHO DOS BLOCOS TEMÁTICOS ---
+    function drawBlock(ctx, x, y, size, blockId) {
+        ctx.fillStyle = COLORS[blockId];
+        ctx.fillRect(x, y, size, size);
+        ctx.strokeStyle = 'rgba(0,0,0,0.1)';
+        ctx.strokeRect(x, y, size, size);
+
+        // Adiciona detalhes
+        ctx.save();
+        ctx.translate(x, y);
+        switch (blockId) {
+            case 1: // Cookie de Laranja
+                ctx.fillStyle = 'rgba(255,255,255,0.3)';
+                for (let i = 0; i < 3; i++) {
+                    ctx.beginPath();
+                    ctx.arc(size * (0.3 + i*0.25), size * 0.4, size*0.08, 0, 2 * Math.PI);
+                    ctx.fill();
+                }
+                break;
+            case 2: // Cookie de Milho/Limão
+                ctx.fillStyle = 'rgba(0,0,0,0.2)';
+                ctx.fillRect(size*0.2, size*0.4, size*0.6, size*0.2);
+                break;
+            case 3: // Melancia
+                ctx.fillStyle = 'black';
+                ctx.beginPath();
+                ctx.arc(size * 0.3, size * 0.7, size*0.05, 0, 2*Math.PI);
+                ctx.arc(size * 0.5, size * 0.5, size*0.05, 0, 2*Math.PI);
+                ctx.arc(size * 0.7, size * 0.7, size*0.05, 0, 2*Math.PI);
+                ctx.fill();
+                break;
+            case 4: // Gota d'água
+                ctx.fillStyle = 'rgba(255,255,255,0.5)';
+                ctx.beginPath();
+                ctx.moveTo(size * 0.5, size * 0.2);
+                ctx.bezierCurveTo(size*0.7, size*0.2, size*0.9, size*0.5, size*0.5, size*0.8);
+                ctx.bezierCurveTo(size*0.1, size*0.5, size*0.3, size*0.2, size*0.5, size*0.2);
+                ctx.fill();
+                break;
+            case 5: // Amora
+                 ctx.fillStyle = 'rgba(0,0,0,0.3)';
+                 ctx.beginPath();
+                 ctx.arc(size*0.4, size*0.35, size*0.15, 0, Math.PI*2);
+                 ctx.arc(size*0.65, size*0.4, size*0.15, 0, Math.PI*2);
+                 ctx.arc(size*0.5, size*0.6, size*0.15, 0, Math.PI*2);
+                 ctx.fill();
+                break;
+            case 6: // Docinho de Morango
+                ctx.fillStyle = '#2ecc71';
+                ctx.beginPath();
+                ctx.moveTo(size*0.4, size*0.3);
+                ctx.lineTo(size*0.6, size*0.3);
+                ctx.lineTo(size*0.5, size*0.1);
+                ctx.fill();
+                break;
+            case 7: // Capivara
+                ctx.fillStyle = '#5c4e3c';
+                ctx.fillRect(size*0.25, size*0.3, size*0.1, size*0.1); // Olho
+                ctx.fillRect(size*0.65, size*0.3, size*0.1, size*0.1); // Olho
+                ctx.fillRect(size*0.3, size*0.6, size*0.4, size*0.15); // Nariz
+                break;
+        }
+        ctx.restore();
+    }
+
+    // --- LÓGICA PRINCIPAL DO JOGO ---
+    function createGrid() {
+        return Array.from({ length: ROWS }, () => Array(COLS).fill(0));
+    }
+
+    function draw() {
+        context.clearRect(0, 0, context.canvas.width, context.canvas.height);
+        grid.forEach((row, y) => {
+            row.forEach((value, x) => {
+                if (value > 0) {
+                    drawBlock(context, x * BLOCK_SIZE, y * BLOCK_SIZE, BLOCK_SIZE, value);
+                }
+            });
+        });
+        player.shape.forEach((row, y) => {
+            row.forEach((value, x) => {
+                if (value > 0) {
+                    drawBlock(context, (player.x + x) * BLOCK_SIZE, (player.y + y) * BLOCK_SIZE, BLOCK_SIZE, player.shapeId);
+                }
+            });
+        });
+    }
+
+    function drawNext() {
+        const nextShape = SHAPES[player.nextShapeId];
+        const shapeSize = nextShape.length;
+        const nextBlockSize = nextCanvas.width / 4;
+        nextContext.clearRect(0, 0, nextCanvas.width, nextCanvas.height);
+        const offsetX = (nextCanvas.width - shapeSize * nextBlockSize) / 2;
+        const offsetY = (nextCanvas.height - shapeSize * nextBlockSize) / 2;
+        nextShape.forEach((row, y) => {
+            row.forEach((value, x) => {
+                if (value > 0) {
+                    drawBlock(nextContext, offsetX + x * nextBlockSize, offsetY + y * nextBlockSize, nextBlockSize, player.nextShapeId);
+                }
+            });
+        });
+    }
+
+    function resetPlayer() {
+        const currentShapeId = player ? player.nextShapeId : Math.floor(Math.random() * (SHAPES.length - 1)) + 1;
+        const nextShapeId = Math.floor(Math.random() * (SHAPES.length - 1)) + 1;
+        player = {
+            x: Math.floor(COLS / 2) - 1,
+            y: 0,
+            shapeId: currentShapeId,
+            shape: SHAPES[currentShapeId],
+            nextShapeId: nextShapeId,
+        };
+        if (isCollision()) {
+            setGameOver();
+        }
+        drawNext();
+    }
+    
+    function setGameOver() {
+        gameOver = true;
+        cancelAnimationFrame(requestId);
+        showOverlay("Fim de Jogo!", `Sua pontuação: ${score}`, "Jogar de Novo", startGame);
+    }
+
+    function playerMove(dir) {
+        if (gameOver || isPaused) return;
+        player.x += dir;
+        if (isCollision()) {
+            player.x -= dir;
+        }
+    }
+
+    function playerDrop() {
+        if (gameOver || isPaused) return;
+        player.y++;
+        if (isCollision()) {
+            player.y--;
+            solidifyPiece();
+            removeLines();
+            resetPlayer();
+        }
+        time.elapsed = 0;
+    }
+    
+    function playerHardDrop() {
+        if (gameOver || isPaused) return;
+        while (!isCollision()) {
+            player.y++;
+        }
+        player.y--;
+        playerDrop();
+    }
+
+    function rotate(matrix) {
+        const N = matrix.length;
+        return matrix.map((row, i) => row.map((val, j) => matrix[N - j - 1][i]));
+    }
+
+    function playerRotate() {
+        if (gameOver || isPaused) return;
+        const originalShape = player.shape;
+        const originalX = player.x;
+        let rotated = rotate(player.shape);
+        player.shape = rotated;
+        let offset = 1;
+        while (isCollision()) {
+            player.x += offset;
+            offset = -(offset + (offset > 0 ? 1 : -1));
+            if (offset > player.shape.length) {
+                player.shape = originalShape; // Reverte rotação
+                player.x = originalX; // Reverte posição
+                return;
+            }
+        }
+    }
+
+    function isCollision() {
+        for (let y = 0; y < player.shape.length; y++) {
+            for (let x = 0; x < player.shape[y].length; x++) {
+                if (player.shape[y][x] > 0) {
+                    let newX = player.x + x;
+                    let newY = player.y + y;
+                    if (newX < 0 || newX >= COLS || newY >= ROWS) {
+                        return true;
+                    }
+                    if (newY < 0) continue;
+                    if (grid[newY] && grid[newY][newX] !== 0) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    function solidifyPiece() {
+        player.shape.forEach((row, y) => {
+            row.forEach((value, x) => {
+                if (value > 0) {
+                    grid[player.y + y][player.x + x] = player.shapeId;
+                }
+            });
+        });
+    }
+
+    function removeLines() {
+        let linesRemoved = 0;
+        outer: for (let y = grid.length - 1; y >= 0; y--) {
+            for (let x = 0; x < grid[y].length; x++) {
+                if (grid[y][x] === 0) continue outer;
+            }
+            const row = grid.splice(y, 1)[0].fill(0);
+            grid.unshift(row);
+            y++;
+            linesRemoved++;
+        }
+        if (linesRemoved > 0) {
+            lines += linesRemoved;
+            score += linesRemoved * 100 * linesRemoved;
+            if (lines >= level * 10) {
+                level++;
+                time.rate *= 0.9;
+            }
+            updateUI();
+        }
+    }
+
+    function updateUI() {
+        scoreElement.textContent = score;
+        linesElement.textContent = lines;
+        levelElement.textContent = level;
+    }
+
+    function togglePause() {
+        if (gameOver) return;
+        isPaused = !isPaused;
+        if (isPaused) {
+            cancelAnimationFrame(requestId);
+            showOverlay("Pausado", "Aperte 'P' ou o botão para continuar", "Continuar", togglePause);
+            pauseButton.textContent = "Continuar";
+        } else {
+            gameOverlay.style.display = 'none';
+            pauseButton.textContent = "Pausar";
+            gameLoop();
+        }
+    }
+    
+    function showOverlay(title, text, buttonText, buttonAction) {
+        overlayTitle.textContent = title;
+        overlayText.textContent = text;
+        overlayButton.textContent = buttonText;
+        overlayButton.onclick = buttonAction;
+        gameOverlay.style.display = 'flex';
+    }
+
+    function gameLoop(now = 0) {
+        if (isPaused) return;
+        time.elapsed = now - time.start;
+        if (time.elapsed > time.rate) {
+            time.start = now;
+            playerDrop();
+        }
+        draw();
+        requestId = requestAnimationFrame(gameLoop);
+    }
+    
+    function startGame() {
+        grid = createGrid();
+        score = 0; lines = 0; level = 1;
+        gameOver = false; isPaused = false;
+        time.rate = 1000;
+        
+        resetPlayer(); // Inicializa o primeiro jogador
+        resetPlayer(); // e a próxima peça
+
+        updateUI();
+
+        gameOverlay.style.display = 'none';
+        startScreen.style.display = 'none';
+        pauseButton.textContent = "Pausar";
+
+        time.start = performance.now();
+        gameLoop();
+    }
+
+    document.addEventListener('keydown', event => {
+        if(event.code === 'KeyP') {
+            togglePause();
+            return;
+        }
+        if (isPaused || gameOver) return;
+
+        if (event.code === 'ArrowLeft') playerMove(-1);
+        else if (event.code === 'ArrowRight') playerMove(1);
+        else if (event.code === 'ArrowDown') playerDrop();
+        else if (event.code === 'ArrowUp' || event.code === 'KeyX') playerRotate();
+        else if (event.code === 'Space') {
+             event.preventDefault();
+            playerHardDrop();
+        }
+    });
+    
+    startButton.addEventListener('click', startGame);
+    pauseButton.addEventListener('click', togglePause);
+    
+    dpadLeft.addEventListener('click', () => playerMove(-1));
+    dpadRight.addEventListener('click', () => playerMove(1));
+    dpadRotate.addEventListener('click', playerRotate);
+    dpadDown.addEventListener('click', playerDrop);
+    dpadUp.addEventListener('click', playerHardDrop);
+
+</script>
+</body>
+</html>
